@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NOVA SWARM — 노바 스웜</title>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 100%; height: 100%; overflow: hidden; background: #020208; cursor: none; }
+      #app { position: fixed; inset: 0; }
+      #app canvas { display: block; }
+
+      :root {
+        --neon: #2ee6ff;
+        --neon-dim: rgba(46, 230, 255, 0.35);
+        --pink: #ff2e88;
+      }
+      .ui { font-family: "Segoe UI", "Malgun Gothic", sans-serif; color: #cfefff; }
+
+      /* 커서 */
+      #cursor {
+        position: fixed; width: 22px; height: 22px; margin: -11px 0 0 -11px;
+        pointer-events: none; z-index: 30;
+      }
+      #cursor::before, #cursor::after {
+        content: ""; position: absolute; background: var(--neon);
+        box-shadow: 0 0 6px var(--neon);
+      }
+      #cursor::before { left: 10px; top: 0; width: 2px; height: 22px; }
+      #cursor::after { left: 0; top: 10px; width: 22px; height: 2px; }
+
+      /* HUD */
+      #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+      #hp {
+        position: absolute; left: 24px; top: 18px;
+        font-size: 22px; letter-spacing: 4px; color: var(--pink);
+        text-shadow: 0 0 8px var(--pink);
+      }
+      #build-tags { position: absolute; left: 24px; top: 52px; max-width: 300px; }
+      .tag {
+        display: inline-block; margin: 2px 4px 2px 0; padding: 2px 8px;
+        font-size: 11px; border: 1px solid var(--neon-dim); border-radius: 3px;
+        color: var(--neon); background: rgba(10, 30, 40, 0.5);
+      }
+      #wave-wrap { position: absolute; left: 50%; top: 16px; transform: translateX(-50%); text-align: center; width: 360px; }
+      #wave-label { font-size: 15px; letter-spacing: 0.3em; color: var(--neon); text-shadow: 0 0 10px var(--neon-dim); }
+      #timer { margin-top: 6px; height: 4px; background: rgba(120, 200, 255, 0.12); border-radius: 2px; overflow: hidden; }
+      #timer-fill { height: 100%; width: 100%; background: var(--neon); box-shadow: 0 0 8px var(--neon); transition: width 0.2s linear; }
+      #score-wrap { position: absolute; right: 24px; top: 18px; text-align: right; }
+      #score { font-size: 24px; font-weight: 700; color: #fff; text-shadow: 0 0 12px var(--neon); }
+      #combo { font-size: 15px; color: var(--pink); text-shadow: 0 0 8px var(--pink); min-height: 20px; }
+
+      #ult-wrap {
+        position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%);
+        width: 320px; text-align: center;
+      }
+      #ult-label { font-size: 11px; letter-spacing: 0.4em; color: #8ab8cc; margin-bottom: 4px; }
+      #ult-bar { height: 8px; background: rgba(120, 200, 255, 0.1); border: 1px solid var(--neon-dim); border-radius: 4px; overflow: hidden; }
+      #ult-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #2ee6ff, #ff2e88); }
+      #ult-wrap.full #ult-bar { box-shadow: 0 0 16px var(--neon); animation: pulse 0.7s infinite alternate; }
+      @keyframes pulse { from { filter: brightness(1); } to { filter: brightness(1.8); } }
+
+      #dash-wrap { position: absolute; left: 24px; bottom: 22px; width: 120px; }
+      #dash-label { font-size: 11px; letter-spacing: 0.3em; color: #8ab8cc; margin-bottom: 4px; }
+      #dash-bar { height: 5px; background: rgba(120, 200, 255, 0.1); border-radius: 3px; overflow: hidden; }
+      #dash-fill { height: 100%; background: #9fffcf; box-shadow: 0 0 6px #9fffcf; }
+
+      #bossbar-wrap { display: none; position: absolute; left: 50%; top: 58px; transform: translateX(-50%); width: 520px; }
+      #bossbar { height: 10px; border: 1px solid rgba(255, 46, 136, 0.5); border-radius: 5px; overflow: hidden; background: rgba(60, 5, 25, 0.5); }
+      #bossbar-fill { height: 100%; width: 100%; background: var(--pink); box-shadow: 0 0 14px var(--pink); transition: width 0.15s; }
+
+      #banner {
+        position: absolute; left: 50%; top: 34%; transform: translateX(-50%);
+        font-size: 34px; font-weight: 700; letter-spacing: 0.5em; color: #fff;
+        text-shadow: 0 0 24px var(--neon); opacity: 0; white-space: nowrap;
+      }
+      #banner.show { animation: bannerIn 2.2s ease-out forwards; }
+      @keyframes bannerIn {
+        0% { opacity: 0; transform: translateX(-50%) scale(1.4); }
+        15% { opacity: 1; transform: translateX(-50%) scale(1); }
+        75% { opacity: 1; }
+        100% { opacity: 0; }
+      }
+
+      /* 업그레이드 카드 (월드 결정에 앵커링) */
+      #choices { display: none; position: fixed; inset: 0; pointer-events: none; z-index: 20; }
+      .card {
+        position: absolute; transform: translateX(-50%);
+        width: 190px; padding: 14px 16px; pointer-events: auto; cursor: pointer;
+        background: rgba(5, 18, 28, 0.88); border: 1px solid var(--neon-dim);
+        border-radius: 6px; text-align: center;
+        box-shadow: 0 0 18px rgba(46, 230, 255, 0.15);
+        transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+      }
+      .card:hover { border-color: var(--neon); box-shadow: 0 0 26px var(--neon-dim); transform: translateX(-50%) scale(1.06); }
+      .card-key { font-size: 11px; color: #6a90a8; margin-bottom: 6px; }
+      .card-name { font-size: 17px; font-weight: 700; color: var(--neon); text-shadow: 0 0 8px var(--neon-dim); margin-bottom: 6px; }
+      .card-desc { font-size: 12px; line-height: 1.5; color: #b8d8e8; }
+
+      /* 시작 / 게임오버 */
+      .overlay {
+        position: fixed; inset: 0; z-index: 40; cursor: pointer;
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        background: radial-gradient(circle at 50% 40%, rgba(8, 24, 40, 0.92), rgba(2, 2, 8, 0.97));
+        transition: opacity 0.5s;
+      }
+      .overlay.hidden { opacity: 0; pointer-events: none; }
+      .overlay h1 {
+        font-size: 52px; letter-spacing: 0.35em; color: #fff;
+        text-shadow: 0 0 30px var(--neon), 0 0 60px var(--neon-dim);
+        margin-bottom: 10px;
+      }
+      .overlay h2 { font-size: 15px; letter-spacing: 0.6em; color: var(--neon); margin-bottom: 38px; font-weight: 400; }
+      .overlay .controls { font-size: 13px; line-height: 2; color: #8ab8cc; text-align: center; margin-bottom: 34px; }
+      .overlay .cta {
+        padding: 12px 34px; border: 1px solid var(--neon); border-radius: 4px;
+        color: var(--neon); letter-spacing: 0.3em; font-size: 14px;
+        animation: pulse 1s infinite alternate;
+      }
+      .overlay .cta:hover { background: var(--neon); color: #021018; }
+      #gameover { display: none; }
+      #go-stats { font-size: 16px; line-height: 2.2; color: #cfefff; text-align: center; white-space: pre; margin-bottom: 30px; }
+    </style>
+  </head>
+  <body class="ui">
+    <div id="app"></div>
+    <div id="cursor"></div>
+
+    <div id="hud">
+      <div id="hp">◆◆◆</div>
+      <div id="build-tags"></div>
+      <div id="wave-wrap">
+        <div id="wave-label">웨이브 1</div>
+        <div id="timer"><div id="timer-fill"></div></div>
+      </div>
+      <div id="bossbar-wrap"><div id="bossbar"><div id="bossbar-fill"></div></div></div>
+      <div id="score-wrap">
+        <div id="score">0</div>
+        <div id="combo"></div>
+      </div>
+      <div id="ult-wrap">
+        <div id="ult-label">오버드라이브 [E / 우클릭]</div>
+        <div id="ult-bar"><div id="ult-fill"></div></div>
+      </div>
+      <div id="dash-wrap">
+        <div id="dash-label">대시 [SPACE]</div>
+        <div id="dash-bar"><div id="dash-fill"></div></div>
+      </div>
+      <div id="banner"></div>
+    </div>
+
+    <div id="choices"></div>
+
+    <div id="start" class="overlay">
+      <h1>NOVA SWARM</h1>
+      <h2>노바 스웜 — 탄막 프로토콜</h2>
+      <div class="controls">
+        WASD 이동 · 마우스 조준 (자동 사격)<br />
+        SPACE 대시 (무적 프레임) · E / 우클릭 오버드라이브<br />
+        탄을 스칠수록(그레이즈) 게이지가 차오른다
+      </div>
+      <div class="cta">클릭하여 출격</div>
+    </div>
+
+    <div id="gameover" class="overlay">
+      <h1 style="color:#ff5a7a; text-shadow:0 0 30px #ff2e88;">기체 손실</h1>
+      <pre id="go-stats" class="ui"></pre>
+      <div id="go-retry" class="cta">다시 출격</div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
